@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {START,getPeriod,periodIndex,parseCSV,net,gross,periodRows} from '../src/model.js';
+test('two-week intervals span calendar years',()=>{assert.deepEqual(getPeriod(0),{start:'2026-12-25',end:'2027-01-07'});assert.equal(periodIndex('2027-01-07'),0);assert.equal(periodIndex('2027-01-08'),1)});
+test('exclude payments and reimbursements and subtract refunds',()=>{const list=parseCSV('date,description,amount,category,type\n2026-12-25,Coffee,5,Dining,Expense\n2026-12-25,Petro-Gas,50,Transportation,\n2027-01-07,Refund,-2,Dining,\n2027-01-07,Payment,100,Other,Payment\n2027-01-08,"Market, Toronto",20,Groceries,Expense');assert.equal(net(periodRows(list,0)),300);assert.equal(gross(periodRows(list,0)),500);assert.equal(list[1].type,'Reimbursed');});

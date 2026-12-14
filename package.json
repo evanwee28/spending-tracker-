@@ -1,0 +1,16 @@
+{
+  "name": "spending-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test scripts/test.mjs",
+    "build:pages": "npm run build && node scripts/publish-files.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "esbuild": "0.25.12",
+    "@supabase/supabase-js": "^2.82.0"
+  }
+}
