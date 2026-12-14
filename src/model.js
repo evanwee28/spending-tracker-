@@ -12,13 +12,15 @@ export const MIN_PERIOD = periodIndex(MIN_DATE);
 export const getPeriod = i => {const start=addDays(START,14*i); return {start,end:addDays(start,13)}};
 export const monthOf = date => date.slice(0,7)+'-01';
 export const moveMonth = (date,n) => {const d=parseDate(monthOf(date)); d.setUTCMonth(d.getUTCMonth()+n); return iso(d)};
+export const getMonthRange = date => {const start=monthOf(date);return {start,end:addDays(moveMonth(start,1),-1)}};
+export const rangeRows = (rows,{start,end}) => rows.filter(t=>t.date>=start&&t.date<=end);
 export const pretty = (date,options={month:'short',day:'numeric'}) => parseDate(date).toLocaleDateString('en-CA',{...options,timeZone:'UTC'});
 export const money = cents => new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',minimumFractionDigits:2}).format(cents/100);
 export const contribution=t=>t.type==='Expense'?t.cents:t.type==='Refund'?-t.cents:0;
 export const net = rows => rows.reduce((sum,t)=>sum+contribution(t),0);
 export const gross = rows => rows.filter(t=>t.type==='Expense').reduce((sum,t)=>sum+t.cents,0);
 export const filterCategory = (rows,category) => category==='All'?rows:rows.filter(t=>t.category===category);
-export const periodRows = (rows,i) => {const {start,end}=getPeriod(i); return rows.filter(t=>t.date>=start&&t.date<=end)};
+export const periodRows = (rows,i) => rangeRows(rows,getPeriod(i));
 export const dateRangeLabel = (index) => {const {start,end}=getPeriod(index);return pretty(start,{month:'short',day:'numeric',...(start.slice(0,4)!==end.slice(0,4)?{year:'numeric'}:{})})+' – '+pretty(end,{month:'short',day:'numeric',year:'numeric'})};
 export const today = () => new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'America/Toronto'}).format(new Date());
 export function categoryFor(description) {

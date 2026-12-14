@@ -12,3 +12,12 @@
 .filter-total{display:flex;flex-direction:column;gap:3px;text-align:right;white-space:nowrap}
 .filter-total b{font-size:1.04rem;font-variant-numeric:tabular-nums}
 @media(max-width:600px){.category-filters{gap:6px;margin-bottom:12px}.category-filter{padding:8px 11px;min-height:38px;font-size:.77rem}.filter-total b{font-size:.96rem}}
+
+.analysis-controls{display:flex;flex-direction:column;align-items:stretch;max-width:460px}
+.analysis-mode{margin-bottom:10px}
+.analysis-controls .period-control{width:100%}
+.daily-chart-scroll{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:5px}
+.daily-chart.monthly-chart{min-width:calc(var(--day-count) * 21px);gap:3px}
+.monthly-chart .bar-item{font-size:.66rem}
+.analysis-panel{min-width:0}
+@media(max-width:600px){.analysis-controls{max-width:none}.analysis-mode button{font-size:.88rem;min-height:44px}.daily-chart.monthly-chart{min-width:calc(var(--day-count) * 22px)}}
