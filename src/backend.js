@@ -1,57 +1,71 @@
-import { createClient } from '@supabase/supabase-js';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
-import { START, CATEGORIES, TYPES, iso, parseDate, categoryFor } from './model.js';
-export const configured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
-export const supabase = configured ? createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{flowType:'pkce',autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}}) : null;
-const fields='id,date,description,cents,category,type';
-const fail=error=>{if(error)throw new Error(error.message||'Unable to connect to the database.')};
-function validate(t) {
- if(typeof t.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(t.date)||isNaN(parseDate(t.date))||iso(parseDate(t.date))!==t.date||t.date<START)throw Error('Tracking begins on December 25, 2026.');
- const description=String(t.description||'').trim();
- const cents=t.cents;
- if(!description||description.length>200||!Number.isInteger(cents)||cents<1||cents>100000000||!CATEGORIES.includes(t.category)||!TYPES.includes(t.type))throw Error('Invalid transaction details.');
- return {date:t.date,description,cents,category:t.category,type:t.type};
+import { CONNECTION_STORAGE, SESSION_STORAGE } from './config.js';
+let gateway=null, refreshPromise=null;
+function validGateway(value){
+ try {
+  const u=new URL(value);
+  if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co')||!/^\/functions\/v1\/spending-gateway\/?$/.test(u.pathname)||u.username||u.password||u.port||u.search||u.hash)return null;
+  return u.origin+'/functions/v1/spending-gateway';
+ } catch {return null}
 }
-async function user(){
- if(!supabase)throw Error('The private database has not been connected yet.');
- const { data,error }=await supabase.auth.getUser();fail(error);
- if(!data.user)throw Error('Sign in to access your tracker.');
- return data.user;
+try {
+ const provided=new URLSearchParams(location.hash.slice(1)).get('gateway');
+ const old=validGateway(localStorage.getItem(CONNECTION_STORAGE));
+ if(provided!==null){
+  const candidate=validGateway(provided);
+  if(candidate&&candidate!==old)sessionStorage.removeItem(SESSION_STORAGE);
+  gateway=candidate||old;
+  if(gateway)localStorage.setItem(CONNECTION_STORAGE,gateway);
+  // Connection addresses never persist in the browser's URL or referrer.
+  history.replaceState(null,'',location.pathname+location.search);
+ }else gateway=old;
+}catch{/* Storage may be disabled. */}
+export const configured=Boolean(gateway);
+function session(){
+ try{const s=JSON.parse(sessionStorage.getItem(SESSION_STORAGE)||'null');return s?.gateway===gateway&&typeof s.access_token==='string'&&typeof s.refresh_token==='string'?s:null}catch{return null}
 }
-async function importID(t,n){
- const fingerprint=JSON.stringify([t.date,t.description.toLowerCase(),t.cents,t.category,t.type]);
- const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprint+'#'+n));
- return Array.from(new Uint8Array(bytes)).map(v=>v.toString(16).padStart(2,'0')).join('');
+function saveSession(s){
+ if(!s||typeof s.access_token!=='string'||typeof s.refresh_token!=='string')throw Error('Unable to sign in.');
+ sessionStorage.setItem(SESSION_STORAGE,JSON.stringify({...s,gateway}));
+ return s;
+}
+function clearSession(){try{sessionStorage.removeItem(SESSION_STORAGE)}catch{};window.dispatchEvent(new Event('spending-session-ended'))}
+async function call(body,token){
+ if(!gateway)throw Error('Open your private connection link first.');
+ const response=await fetch(gateway,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+ let data;try{data=await response.json()}catch{throw Error('The tracker service is unavailable.')}
+ if(!response.ok){const e=Error(data?.error||'Unable to complete the request.');e.status=response.status;throw e}
+ return data;
+}
+async function refresh(){
+ const s=session();if(!s)throw Error('Sign in to access your tracker.');
+ if(!refreshPromise)refreshPromise=call({action:'refresh',refresh_token:s.refresh_token}).then(saveSession).catch(e=>{if(e.status===401)clearSession();throw e}).finally(()=>{refreshPromise=null});
+ return refreshPromise;
+}
+async function authenticated(body){
+ let s=session();if(!s)throw Error('Sign in to access your tracker.');
+ if(Number(s.expires_at||0)<Date.now()/1000+45)s=await refresh();
+ try{return await call(body,s.access_token)}catch(e){
+  if(e.status!==401)throw e;
+  if(session()?.access_token===s.access_token)s=await refresh();else s=session();
+  if(!s)throw Error('Sign in to access your tracker.');
+  try{return await call(body,s.access_token)}catch(second){if(second.status===401)clearSession();throw second}
+ }
+}
+export function hasSession(){return !!session()}
+export function checkSession(){return authenticated({action:'session'})}
+export function sendCode(email){return call({action:'send_code',email})}
+export async function verifyCode(email,code){return saveSession(await call({action:'verify_code',email,code}))}
+export async function signOut(){
+ const s=session();try{if(s)await call({action:'logout'},s.access_token)}finally{clearSession()}
 }
 export async function request(method='GET',body){
- const owner=await user();
- // Each query is protected by database policies even without this additional user filter.
  if(method==='GET'){
-  let rows=[],offset=0;
-  while(true){
-   const {data,error}=await supabase.from('transactions').select(fields).eq('user_id',owner.id).order('date',{ascending:false}).order('created_at',{ascending:false}).order('id').range(offset,offset+999);fail(error);
-   rows.push(...data);if(data.length<1000)break;offset+=1000;
-  }
+  const rows=[];let offset=0;
+  while(true){const page=await authenticated({action:'list',offset});if(!Array.isArray(page))throw Error('Invalid transaction response.');rows.push(...page);if(page.length<1000)break;offset+=1000}
   return rows;
  }
- if(method==='POST'){
-  if(!Array.isArray(body.transactions)||body.transactions.length<1||body.transactions.length>500)throw Error('Add between 1 and 500 transactions at a time.');
-  const occurrences=new Map(),records=[];
-  for(const raw of body.transactions){
-   const t=validate(raw),key=JSON.stringify([t.date,t.description.toLowerCase(),t.cents,t.category,t.type]),n=(occurrences.get(key)||0)+1;occurrences.set(key,n);
-   records.push({...t,user_id:owner.id,id:body.mode==='manual'?crypto.randomUUID():await importID(t,n)});
-  }
-  const {data,error}=await supabase.from('transactions').upsert(records,{onConflict:'user_id,id',ignoreDuplicates:true}).select('id');fail(error);
-  return {inserted:data.length,received:records.length};
- }
- if(method==='PATCH'){
-  const t=validate(body.transaction);
-  const {data,error}=await supabase.from('transactions').update(t).eq('user_id',owner.id).eq('id',body.id).select('id');fail(error);
-  if(!data.length)throw Error('The transaction could not be found.');return {ok:true};
- }
- if(method==='DELETE'){
-  const {data,error}=await supabase.from('transactions').delete().eq('user_id',owner.id).eq('id',body.id).select('id');fail(error);
-  if(!data.length)throw Error('The transaction could not be found.');return {ok:true};
- }
+ if(method==='POST')return authenticated({action:'add',transactions:body.transactions,mode:body.mode});
+ if(method==='PATCH')return authenticated({action:'edit',id:body.id,transaction:body.transaction});
+ if(method==='DELETE')return authenticated({action:'delete',id:body.id});
  throw Error('Unsupported operation.');
 }

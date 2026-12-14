@@ -10,7 +10,6 @@
   "dependencies": {
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "esbuild": "0.25.12",
-    "@supabase/supabase-js": "^2.82.0"
+    "esbuild": "0.25.12"
   }
 }
