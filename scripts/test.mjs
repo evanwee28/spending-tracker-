@@ -1,7 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {START,getPeriod,periodIndex,parseCSV,net,gross,periodRows} from '../src/model.js';
+import {START,getPeriod,periodIndex,parseCSV,net,gross,periodRows,filterCategory} from '../src/model.js';
 test('two-week intervals span calendar years',()=>{assert.deepEqual(getPeriod(0),{start:'2026-12-25',end:'2027-01-07'});assert.equal(periodIndex('2027-01-07'),0);assert.equal(periodIndex('2027-01-08'),1)});
 test('exclude payments and reimbursements and subtract refunds',()=>{const list=parseCSV('date,description,amount,category,type\n2026-12-25,Coffee,5,Dining,Expense\n2026-12-25,Petro-Gas,50,Transportation,\n2027-01-07,Refund,-2,Dining,\n2027-01-07,Payment,100,Other,Payment\n2027-01-08,"Market, Toronto",20,Groceries,Expense');assert.equal(net(periodRows(list,0)),300);assert.equal(gross(periodRows(list,0)),500);assert.equal(list[1].type,'Reimbursed');});
 
 test('historical periods remain aligned to the original 14-day anchor',()=>{for (const date of ['2026-01-06','2026-05-15','2026-12-24']) {const index=periodIndex(date),period=getPeriod(index);assert.ok(index<0);assert.ok(period.start<=date&&date<=period.end);}assert.equal(periodIndex('2026-12-24'),-1);assert.deepEqual(getPeriod(-1),{start:'2026-12-11',end:'2026-12-24'});});
 test('CSV accepts historical transactions and recognizes reimbursed fuel',()=>{const rows=parseCSV('date,description,amount,category,type\n2024-04-01,Petro-Canada,50,Transportation,\n2024-04-02,Coffee,5,Dining,Expense');assert.equal(rows[0].type,'Reimbursed');assert.equal(net(rows),500);assert.throws(()=>parseCSV('1999-12-31,Coffee,5,Dining,Expense'));});
+
+test('category filters show only matching transactions without modifying full-period totals',()=>{const list=[{category:'Dining',cents:500,type:'Expense'},{category:'Shopping',cents:1200,type:'Expense'},{category:'Dining',cents:200,type:'Refund'}];assert.equal(filterCategory(list,'All').length,3);assert.equal(filterCategory(list,'Dining').length,2);assert.equal(net(filterCategory(list,'Dining')),300);assert.equal(filterCategory(list,'Transportation').length,0);assert.equal(net(list),1500);});

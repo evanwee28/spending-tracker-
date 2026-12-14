@@ -17,6 +17,7 @@ export const money = cents => new Intl.NumberFormat('en-CA',{style:'currency',cu
 export const contribution=t=>t.type==='Expense'?t.cents:t.type==='Refund'?-t.cents:0;
 export const net = rows => rows.reduce((sum,t)=>sum+contribution(t),0);
 export const gross = rows => rows.filter(t=>t.type==='Expense').reduce((sum,t)=>sum+t.cents,0);
+export const filterCategory = (rows,category) => category==='All'?rows:rows.filter(t=>t.category===category);
 export const periodRows = (rows,i) => {const {start,end}=getPeriod(i); return rows.filter(t=>t.date>=start&&t.date<=end)};
 export const dateRangeLabel = (index) => {const {start,end}=getPeriod(index);return pretty(start,{month:'short',day:'numeric',...(start.slice(0,4)!==end.slice(0,4)?{year:'numeric'}:{})})+' – '+pretty(end,{month:'short',day:'numeric',year:'numeric'})};
 export const today = () => new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'America/Toronto'}).format(new Date());
