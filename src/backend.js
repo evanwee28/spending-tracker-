@@ -77,7 +77,7 @@ async function authenticated(body){
 }
 export function hasSession(){return !!session()}
 export function checkSession(){return authenticated({action:'session'})}
-export function sendLink(email){return call({action:'send_code',email})}
+export async function signIn(email,password){return saveSession(await call({action:'sign_in',email,password}))}
 export async function signOut(){
  const s=session();try{if(s)await call({action:'logout'},s.access_token)}finally{clearSession()}
 }
