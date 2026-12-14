@@ -42,6 +42,7 @@ try {
  signInError='Your browser could not save the connection. Enable storage and reopen the private link.';
  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
 }
+window.addEventListener('hashchange',()=>{if(new URLSearchParams(location.hash.slice(1)).has('gateway'))location.reload()});
 export const configured=Boolean(gateway);
 function session(){
  try{const s=JSON.parse(sessionStorage.getItem(SESSION_STORAGE)||'null');return s?.gateway===gateway&&typeof s.access_token==='string'&&typeof s.refresh_token==='string'?s:null}catch{return null}
