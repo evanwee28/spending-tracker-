@@ -1,12 +1,11 @@
 import { CONNECTION_STORAGE, SESSION_STORAGE } from './config.js';
-let gateway=null, refreshPromise=null;
-function validGateway(value){
- try {
-  const u=new URL(value);
-  if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co')||!/^\/functions\/v1\/spending-gateway\/?$/.test(u.pathname)||u.username||u.password||u.port||u.search||u.hash)return null;
-  return u.origin+'/functions/v1/spending-gateway';
- } catch {return null}
-}
+import {validGateway,parseConnection} from './connection.js';
+let gateway=null, refreshPromise=null, memorySession=null;
+function readStorage(kind,key){try{return window[kind].getItem(key)}catch{return null}}
+function writeStorage(kind,key,value){try{window[kind].setItem(key,value);return true}catch{return false}}
+function removeStorage(kind,key){try{window[kind].removeItem(key)}catch{}}
+function rememberGateway(){writeStorage('localStorage',CONNECTION_STORAGE,gateway);writeStorage('sessionStorage',CONNECTION_STORAGE,gateway)}
+export function connect(value){const candidate=parseConnection(value,location.origin);if(!candidate)throw Error('Paste your original private tracker connection link.');if(candidate!==gateway){memorySession=null;removeStorage('sessionStorage',SESSION_STORAGE)}gateway=candidate;rememberGateway();return true}
 // Decode only the issuer to locate the already-authorized callback's gateway.
  // Authorization is always verified remotely; decoded JWT claims are not trusted.
 function callbackGateway(token){
@@ -22,14 +21,14 @@ export let signInError='';
 try {
  const hash=new URLSearchParams(location.hash.slice(1));
  const provided=hash.get('gateway'),token=hash.get('access_token'),refreshToken=hash.get('refresh_token');
- const old=validGateway(localStorage.getItem(CONNECTION_STORAGE));
+ const old=validGateway(readStorage('localStorage',CONNECTION_STORAGE))||validGateway(readStorage('sessionStorage',CONNECTION_STORAGE));
  const callback=token&&refreshToken?callbackGateway(token):null;
  if(provided!==null){
   const candidate=validGateway(provided);
-  if(candidate&&candidate!==old)sessionStorage.removeItem(SESSION_STORAGE);
+  if(candidate&&candidate!==old)removeStorage('sessionStorage',SESSION_STORAGE);
   gateway=candidate||old;
  }else gateway=old||callback;
- if(gateway)localStorage.setItem(CONNECTION_STORAGE,gateway);
+ if(gateway)rememberGateway();
  if(token||refreshToken){
   if(callback&&callback===gateway&&token&&refreshToken){
    saveSession({access_token:token,refresh_token:refreshToken,expires_at:Number(hash.get('expires_at'))||Math.floor(Date.now()/1000)+(Number(hash.get('expires_in'))||3600)});
@@ -45,14 +44,14 @@ try {
 window.addEventListener('hashchange',()=>{if(new URLSearchParams(location.hash.slice(1)).has('gateway'))location.reload()});
 export const configured=Boolean(gateway);
 function session(){
- try{const s=JSON.parse(sessionStorage.getItem(SESSION_STORAGE)||'null');return s?.gateway===gateway&&typeof s.access_token==='string'&&typeof s.refresh_token==='string'?s:null}catch{return null}
+ try{const s=memorySession||JSON.parse(readStorage('sessionStorage',SESSION_STORAGE)||'null');return s?.gateway===gateway&&typeof s.access_token==='string'&&typeof s.refresh_token==='string'?s:null}catch{return null}
 }
 function saveSession(s){
  if(!s||typeof s.access_token!=='string'||typeof s.refresh_token!=='string')throw Error('Unable to sign in.');
- sessionStorage.setItem(SESSION_STORAGE,JSON.stringify({...s,gateway}));
+ memorySession={...s,gateway};writeStorage('sessionStorage',SESSION_STORAGE,JSON.stringify(memorySession));
  return s;
 }
-function clearSession(){try{sessionStorage.removeItem(SESSION_STORAGE)}catch{};window.dispatchEvent(new Event('spending-session-ended'))}
+function clearSession(){memorySession=null;removeStorage('sessionStorage',SESSION_STORAGE);window.dispatchEvent(new Event('spending-session-ended'))}
 async function call(body,token){
  if(!gateway)throw Error('Open your private connection link first.');
  const response=await fetch(gateway,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
