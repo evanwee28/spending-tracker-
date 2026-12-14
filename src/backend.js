@@ -7,18 +7,41 @@ function validGateway(value){
   return u.origin+'/functions/v1/spending-gateway';
  } catch {return null}
 }
+// Decode only the issuer to locate the already-authorized callback's gateway.
+ // Authorization is always verified remotely; decoded JWT claims are not trusted.
+function callbackGateway(token){
+ try{
+  const b64=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+  const claims=JSON.parse(atob(b64));
+  const issuer=new URL(claims.iss);
+  if(issuer.pathname!=='/auth/v1'||issuer.search||issuer.hash||issuer.username||issuer.password)return null;
+  return validGateway(issuer.origin+'/functions/v1/spending-gateway');
+ }catch{return null}
+}
+export let signInError='';
 try {
- const provided=new URLSearchParams(location.hash.slice(1)).get('gateway');
+ const hash=new URLSearchParams(location.hash.slice(1));
+ const provided=hash.get('gateway'),token=hash.get('access_token'),refreshToken=hash.get('refresh_token');
  const old=validGateway(localStorage.getItem(CONNECTION_STORAGE));
+ const callback=token&&refreshToken?callbackGateway(token):null;
  if(provided!==null){
   const candidate=validGateway(provided);
   if(candidate&&candidate!==old)sessionStorage.removeItem(SESSION_STORAGE);
   gateway=candidate||old;
-  if(gateway)localStorage.setItem(CONNECTION_STORAGE,gateway);
-  // Connection addresses never persist in the browser's URL or referrer.
-  history.replaceState(null,'',location.pathname+location.search);
- }else gateway=old;
-}catch{/* Storage may be disabled. */}
+ }else gateway=old||callback;
+ if(gateway)localStorage.setItem(CONNECTION_STORAGE,gateway);
+ if(token||refreshToken){
+  if(callback&&callback===gateway&&token&&refreshToken){
+   saveSession({access_token:token,refresh_token:refreshToken,expires_at:Number(hash.get('expires_at'))||Math.floor(Date.now()/1000)+(Number(hash.get('expires_in'))||3600)});
+  }else signInError='The sign-in link belongs to a different connection. Open your original private tracker link.';
+ }
+ if(hash.has('error')||hash.has('error_code'))signInError='This sign-in link is invalid or expired. Request a new one.';
+ // Strip access/refresh tokens and connection addresses immediately.
+ if(provided!==null||token||refreshToken||hash.has('error')||hash.has('error_code'))history.replaceState(null,'',location.pathname+location.search);
+}catch{
+ signInError='Your browser could not save the connection. Enable storage and reopen the private link.';
+ try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+}
 export const configured=Boolean(gateway);
 function session(){
  try{const s=JSON.parse(sessionStorage.getItem(SESSION_STORAGE)||'null');return s?.gateway===gateway&&typeof s.access_token==='string'&&typeof s.refresh_token==='string'?s:null}catch{return null}
@@ -53,8 +76,7 @@ async function authenticated(body){
 }
 export function hasSession(){return !!session()}
 export function checkSession(){return authenticated({action:'session'})}
-export function sendCode(email){return call({action:'send_code',email})}
-export async function verifyCode(email,code){return saveSession(await call({action:'verify_code',email,code}))}
+export function sendLink(email){return call({action:'send_code',email})}
 export async function signOut(){
  const s=session();try{if(s)await call({action:'logout'},s.access_token)}finally{clearSession()}
 }
