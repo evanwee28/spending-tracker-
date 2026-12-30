@@ -1,7 +1,7 @@
 export const START = '2026-12-25';
 export const MIN_DATE = '2000-01-01';
 export const CATEGORIES = ['Dining','Groceries','Transportation','Shopping','Entertainment','Health & fitness','Subscriptions','Bills & utilities','Education','Travel','Other'];
-export const TYPES = ['Expense','Refund','Reimbursed','Payment'];
+export const TYPES = ['Expense','Refund','Reimbursed','Payment','Deposit'];
 export const COLORS = ['#31776b','#7089c0','#bc8056','#8c80bf','#d6ac57','#668a98','#a96880','#7b8c61','#d39a90','#5c87a2','#929292'];
 export const iso = d => d.toISOString().slice(0,10);
 export const parseDate = s => new Date(s+'T12:00:00Z');
@@ -59,7 +59,7 @@ export function parseCSV(input) {
  const numeric=Number(amount.replace(/[$,\s]/g,''));
  if(!description||!amount||!Number.isFinite(numeric)||Math.abs(numeric)>1000000||numeric===0) throw Error('Row '+(i+1)+': enter a description and valid, non-zero amount.');
  const typed=TYPES.find(t=>t.toLowerCase()===type.toLowerCase());
- if(type&&!typed)throw Error('Row '+(i+1)+': type must be Expense, Refund, Reimbursed or Payment.');
+ if(type&&!typed)throw Error('Row '+(i+1)+': type must be Expense, Refund, Reimbursed, Payment or Deposit.');
  const cat=CATEGORIES.find(t=>t.toLowerCase()===category.toLowerCase());
  if(category&&!cat)throw Error('Row '+(i+1)+': category not recognized.');
  return {date,description,cents:Math.round(Math.abs(numeric)*100),category:cat||categoryFor(description),type:typed||(/petro[ -](?:gas|canada)/i.test(description)?'Reimbursed':/payment|thank you/i.test(description)?'Payment':numeric<0?'Refund':'Expense')};
