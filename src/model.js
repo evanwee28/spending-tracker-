@@ -16,7 +16,7 @@ export const getMonthRange = date => {const start=monthOf(date);return {start,en
 export const rangeRows = (rows,{start,end}) => rows.filter(t=>t.date>=start&&t.date<=end);
 export const pretty = (date,options={month:'short',day:'numeric'}) => parseDate(date).toLocaleDateString('en-CA',{...options,timeZone:'UTC'});
 export const money = cents => new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',minimumFractionDigits:2}).format(cents/100);
-export const contribution=t=>t.type==='Expense'?t.cents:t.type==='Refund'?-t.cents:0;
+export const contribution=t=>t.type==='Expense'?t.cents:(t.type==='Refund'||t.type==='Reimbursed')?-t.cents:0;
 export const net = rows => rows.reduce((sum,t)=>sum+contribution(t),0);
 export const gross = rows => rows.filter(t=>t.type==='Expense').reduce((sum,t)=>sum+t.cents,0);
 export const filterCategory = (rows,category) => category==='All'?rows:rows.filter(t=>t.category===category);
